@@ -22,6 +22,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.Cookie
 import io.ktor.http.CookieEncoding
 import io.ktor.http.HttpHeaders
+import io.ktor.server.plugins.origin
+import java.io.File
+import java.security.MessageDigest
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
@@ -120,6 +123,7 @@ fun Application.configureRouting(
     config: AppConfig,
     downloadManager: DownloadManager,
 ) {
+    val loginGuard = LoginGuard(File(config.dataDir, "security/banned-ips.txt"))
     routing {
         get("/health") {
             call.respond(mapOf("status" to "ok"))
@@ -142,13 +146,38 @@ fun Application.configureRouting(
                     if (!config.authEnabled) {
                         return@post call.respond(mapOf("authenticated" to true))
                     }
+                    val ip = call.request.origin.remoteAddress
+                    when (val decision = loginGuard.check(ip)) {
+                        LoginGuard.Decision.Banned -> return@post call.respond(
+                            HttpStatusCode.Forbidden,
+                            mapOf("error" to "too many failed attempts", "code" to "banned"),
+                        )
+                        is LoginGuard.Decision.Throttled -> {
+                            call.response.header(HttpHeaders.RetryAfter, decision.retryAfterSec.toString())
+                            return@post call.respond(
+                                HttpStatusCode.TooManyRequests,
+                                mapOf(
+                                    "error" to "too many failed attempts",
+                                    "code" to "throttled",
+                                    "retryAfter" to decision.retryAfterSec.toString(),
+                                ),
+                            )
+                        }
+                        LoginGuard.Decision.Allowed -> Unit
+                    }
                     val req = call.receive<LoginRequest>()
-                    if (req.password != config.authPassword) {
+                    val passwordOk = MessageDigest.isEqual(
+                        req.password.toByteArray(),
+                        config.authPassword.orEmpty().toByteArray(),
+                    )
+                    if (!passwordOk) {
+                        loginGuard.recordFailure(ip)
                         return@post call.respond(
                             HttpStatusCode.Unauthorized,
                             mapOf("error" to "wrong password"),
                         )
                     }
+                    loginGuard.recordSuccess(ip)
                     call.response.cookies.append(
                         Cookie(
                             name = SESSION_COOKIE,

@@ -126,6 +126,8 @@ export const en = {
     passwordPlaceholder: "Password",
     signingIn: "Signing in…",
     signIn: "Sign in",
+    tooManyAttempts: "Too many failed attempts. Try again in {seconds} seconds.",
+    blocked: "Sign-in blocked from this address after too many failed attempts.",
   },
   profile: {
     loading: "Loading profiles…",
