@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { api, LoginBlockedError } from "../api/client";
 import { useT } from "../i18n";
 
 /**
@@ -31,7 +31,15 @@ export function LoginGate({ children }: { children: ReactNode }) {
       await api.auth.login(password);
       await qc.invalidateQueries(); // reload status and protected data
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof LoginBlockedError) {
+        setError(
+          err.reason === "banned"
+            ? t("login.blocked")
+            : t("login.tooManyAttempts", { seconds: err.retryAfterSec ?? 30 }),
+        );
+      } else {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setSubmitting(false);
     }

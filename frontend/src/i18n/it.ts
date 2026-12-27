@@ -128,6 +128,8 @@ export const it = {
     passwordPlaceholder: "Password",
     signingIn: "Accesso…",
     signIn: "Accedi",
+    tooManyAttempts: "Troppi tentativi falliti. Riprova tra {seconds} secondi.",
+    blocked: "Accesso bloccato da questo indirizzo per troppi tentativi falliti.",
   },
   profile: {
     loading: "Carico i profili…",

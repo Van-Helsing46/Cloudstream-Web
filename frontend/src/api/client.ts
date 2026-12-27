@@ -44,6 +44,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Raised by login when too many failed attempts came from this address. */
+export class LoginBlockedError extends Error {
+  constructor(
+    readonly reason: "throttled" | "banned",
+    readonly retryAfterSec?: number,
+  ) {
+    super(reason === "banned" ? "Login blocked" : "Too many attempts");
+    this.name = "LoginBlockedError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
   if (res.status === 401) throw new UnauthorizedError();
@@ -120,7 +131,14 @@ export const api = {
         body: JSON.stringify({ password }),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          code?: string;
+          retryAfter?: string;
+        };
+        if (body.code === "throttled" || body.code === "banned") {
+          throw new LoginBlockedError(body.code, Number(body.retryAfter) || undefined);
+        }
         throw new Error(body.error ?? "Sign-in failed");
       }
       return (await res.json()) as { authenticated: boolean };
